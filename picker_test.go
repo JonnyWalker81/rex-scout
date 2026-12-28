@@ -10,6 +10,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// The name of the computer that runs the tests must not change what they find.
+func init() { thisMachine = "mac" }
+
 func pane(block, title, text string) Pane {
 	p := Pane{Block: block, Session: "s-" + block, SessionName: "work", Tab: 1, Title: title, Program: "zsh"}
 	p.setText(text)
