@@ -41,14 +41,19 @@ func main() {
 	}
 }
 
-// addPath adds the places rex and ssh can be: Rex starts programs with a bare PATH.
-func addPath() {
+func homeDir() string {
 	home := os.Getenv("HOME")
 	if home == "" {
 		if u, err := user.Current(); err == nil {
 			home = u.HomeDir
 		}
 	}
+	return home
+}
+
+// addPath adds the places rex and ssh can be: Rex starts programs with a bare PATH.
+func addPath() {
+	home := homeDir()
 	os.Setenv("PATH", strings.Join([]string{
 		home + "/.local/bin", home + "/.nix-profile/bin", "/run/current-system/sw/bin",
 		"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", os.Getenv("PATH"),
@@ -80,6 +85,10 @@ func ui(app, server, session, block string) error {
 	m := &model{ctx: ctx, started: time.Now(), index: loadIndex(dir), dir: dir, app: app, from: server}
 	if block != "" {
 		m.origin = &Pane{Session: session, Block: block}
+	}
+	if state, err := stateDir(); err == nil { // without it, the list is only in another order
+		m.state = state
+		m.index.rankBy(loadVisits(state), time.Now(), block)
 	}
 	m.search()
 	p := tea.NewProgram(m)

@@ -44,7 +44,10 @@ type (
 		listed bool // its panes are known, so only text is missing
 		err    error
 	}
-	shownMsg struct{ err error }
+	shownMsg struct {
+		block string
+		err   error
+	}
 )
 
 type model struct {
@@ -53,6 +56,7 @@ type model struct {
 	started time.Time
 	index   *Index
 	dir     string          // the cache
+	state   string          // where visits are kept, empty if they cannot be
 	app     string          // the label of the Rex app to steer
 	origin  *Pane           // where the picker was opened, for Escape
 	from    string          // the host that has origin
@@ -128,6 +132,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.hostDone()
 	case shownMsg:
 		if msg.err == nil {
+			m.visited(msg.block)
 			return m, tea.Quit
 		}
 		m.leaving, m.problem = false, msg.err.Error()
@@ -137,6 +142,21 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.key(msg)
 	}
 	return m, nil
+}
+
+// visited counts a visit to the pane that was chosen and to the one it was
+// chosen from.
+func (m *model) visited(block string) {
+	blocks := []string{block}
+	if m.origin != nil {
+		if m.origin.Block == block {
+			return // the person went nowhere
+		}
+		blocks = append(blocks, m.origin.Block)
+	}
+	if m.state != "" {
+		_ = m.index.recordVisits(m.state, time.Now(), blocks...) // the person is there; leave anyway
+	}
 }
 
 func (m *model) hostDone() {
@@ -212,7 +232,7 @@ func (m *model) key(key tea.KeyPressMsg) tea.Cmd {
 		}
 		m.leaving, m.problem = true, ""
 		pane, host := *m.hits[m.cursor].Pane, m.hits[m.cursor].Machine.Host
-		return func() tea.Msg { return shownMsg{show(m.ctx, m.app, host, &pane)} }
+		return func() tea.Msg { return shownMsg{pane.Block, show(m.ctx, m.app, host, &pane)} }
 	case "up", "ctrl+p", "ctrl+k":
 		m.move(-1)
 	case "down", "ctrl+n", "ctrl+j":

@@ -136,8 +136,8 @@ func isNumber(s string) bool {
 }
 
 // search returns the panes that fit the query, best first: by number, by words
-// in the title, by words in the text, then by a loose match of the title. An
-// empty query gives every pane in order.
+// in the title, by words in the text, then by a loose match of the title. Equal
+// matches go by rank. An empty query gives every pane, by rank and then in order.
 func (x *Index) search(query string) []Hit {
 	terms := strings.Fields(fold(query))
 	var hits []Hit
@@ -150,18 +150,18 @@ func (x *Index) search(query string) []Hit {
 			}
 		}
 	}
-	if len(terms) > 0 {
-		sort.SliceStable(hits, func(i, j int) bool {
-			a, b := &hits[i], &hits[j]
-			switch {
-			case a.kind != b.kind:
-				return a.kind < b.kind
-			case a.score != b.score:
-				return a.score > b.score
-			}
-			return a.N < b.N
-		})
-	}
+	sort.SliceStable(hits, func(i, j int) bool {
+		a, b := &hits[i], &hits[j]
+		switch {
+		case a.kind != b.kind:
+			return a.kind < b.kind
+		case a.score != b.score:
+			return a.score > b.score
+		case x.rank[a.Block] != x.rank[b.Block]:
+			return x.rank[a.Block] > x.rank[b.Block]
+		}
+		return len(terms) > 0 && a.N < b.N
+	})
 	return hits
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -266,5 +267,73 @@ func BenchmarkSearch(b *testing.B) {
 				x.search(q)
 			}
 		})
+	}
+}
+
+func TestMostVisitedFirst(t *testing.T) {
+	now := time.Now()
+	x := index(pane("a", "Job a", ""), pane("b", "Job b", ""), pane("c", "Other", "job"), pane("d", "Job d", ""), pane("e", "Job e", ""))
+	x.rankBy(map[string]visit{
+		"a": {"here", 9, now},                           // the current pane
+		"b": {"here", 3, now.Add(-30 * 24 * time.Hour)}, // once a favourite
+		"c": {"here", 5, now},
+		"d": {"here", 1, now},
+	}, now, "a")
+	for _, c := range []struct{ name, query, want string }{
+		{"visited, then the rest, then the current pane", "", "c d b e a"},
+		{"visits do not put a text match above a title", "job", "d b e a c"},
+		{"a pane number still wins, even for the current pane", "1", "a c d b e"},
+	} {
+		if got := blocks(x.search(c.query)); got != c.want {
+			t.Errorf("%s: %q gave %q, want %q", c.name, c.query, got, c.want)
+		}
+	}
+}
+
+func TestVisitsLastAsLongAsPanes(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	x := index(pane("a", "", ""), pane("b", "", ""))
+	x.update(Machine{ID: "far", Host: "far", Panes: []Pane{pane("f", "", "")}, HasText: true})
+	if err := x.recordVisits(dir, now, "a", "b", "f", "unknown"); err != nil {
+		t.Fatal(err)
+	}
+	// Next time a is closed, and far does not answer.
+	x = index(pane("b", "", ""))
+	if err := x.recordVisits(dir, now, "b"); err != nil {
+		t.Fatal(err)
+	}
+	got := loadVisits(dir)
+	if len(got) != 2 || got["b"].Score != 2 || got["f"].Score != 1 {
+		t.Errorf("got %+v", got)
+	}
+	if err := x.recordVisits(dir, now.Add(60*24*time.Hour), "b"); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadVisits(dir); len(got) != 1 || got["b"].Machine != "here" {
+		t.Errorf("after two months: %+v", got)
+	}
+}
+
+func TestWhatCountsAsAVisit(t *testing.T) {
+	for _, c := range []struct {
+		name, rex string
+		key       rune
+		choose    string
+		want      int
+	}{
+		{"Return counts both panes", "true", tea.KeyEnter, "second", 2},
+		{"Escape counts nothing", "true", tea.KeyEscape, "second", 0},
+		{"a pane that is gone counts nothing", "false", tea.KeyEnter, "second", 0},
+		{"staying counts nothing", "true", tea.KeyEnter, "first", 0},
+	} {
+		t.Setenv("REX_SCOUT_REX", c.rex)
+		m := screen(index(pane("a", "First", ""), pane("b", "Second", "")))
+		m.state, m.origin = t.TempDir(), &Pane{Session: "s-a", Block: "a"}
+		typed(m, c.choose)
+		_, cmd := m.Update(tea.KeyPressMsg{Code: c.key})
+		m.Update(cmd())
+		if got := loadVisits(m.state); len(got) != c.want {
+			t.Errorf("%s: %+v", c.name, got)
+		}
 	}
 }

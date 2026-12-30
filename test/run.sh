@@ -8,7 +8,7 @@ bin=${REX_SCOUT_BIN:-$root/bin/rex-scout}
 # Each group runs on its own pair of servers, so the groups can run at once.
 if [ $# = 0 ]; then
   fail=0; jobs=()
-  for g in match find text lifecycle; do "$0" $g & jobs+=($!); done
+  for g in match find text lifecycle visits; do "$0" $g & jobs+=($!); done
   for j in "${jobs[@]}"; do wait "$j" || fail=1; done
   exit $fail
 fi
@@ -32,7 +32,7 @@ L
 printf '#!/bin/bash\nunset REX_BLOCK REX_SESSION\nHOME="%s" REX_SERVER="%s" exec -a "%s" "%s" "$@"\n' "$d/here/home" "unix://$d/here/sock" "$d/rex" "$rex" >"$d/rex"; chmod +x "$d/rex"
 for s in here far; do
   env -i HOME="$d/$s/home" PATH="$PATH" TMPDIR="$d/$s/run" SHELL=/bin/sh LANG=en_US.UTF-8 \
-    REX_SERVER="unix://$d/$s/sock" REX_SCOUT_DIR="$d/cache" REX_SCOUT_REX="$d/rex" \
+    REX_SERVER="unix://$d/$s/sock" REX_SCOUT_DIR="$d/cache" REX_SCOUT_STATE_DIR="$d/visits" REX_SCOUT_REX="$d/rex" \
     "$rex" server run --listen "unix://$d/$s/sock" --state-dir "$d/$s/state" --config "$d/$s/init.lua" --restore=false >"$d/$s/log" 2>&1 &
   pids+=($!)
 done
@@ -120,6 +120,20 @@ ok "numbers stay put when a pane is added" "$(pick list | cut -f1,4 | sort | gre
 r here send-key -s "$a" -b "$(picker)" escape; until_ok gone
 ok "cache is private" "$(stat -c %a "$d/cache" 2>/dev/null || stat -f %Lp "$d/cache")" 700
 sleep 0.3; ok "nothing left running" "$(pgrep -f "^$d/rex" | wc -l | tr -d ' ')" 0
+;;
+visits)
+first() { screen | grep -oE 'Invoice work|Build logs|Scratch|Far deploy|Far shell' | head -1; }
+open; keys "platypus"; enter
+rm -rf "$d/cache" # the system may do this at any time
+open; ok "the pane visited last time is on top" "$(first)" "Far deploy"
+keys "scratch"; enter
+open; keys "scratch"; enter
+open; ok "the pane visited most is on top" "$(first)" "Scratch"
+enter; ok "Return with nothing typed goes there" "$(focused here "$b")" "$b1"
+a=$b a1=$b1; open # from the other session
+ok "the pane you came from counts, and the current one is not on top" "$(first)" "Invoice work"
+r here send-key -s "$a" -b "$(picker)" escape; until_ok gone
+ok "visits are private" "$(stat -c %a "$d/visits" 2>/dev/null || stat -f %Lp "$d/visits")" 700
 ;;
 esac
 exit $fail

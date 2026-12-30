@@ -15,8 +15,9 @@ then press Return to go there.
 | `connection refused` | Panes with those words in their text, with the matching line shown |
 | `nvnix` | Panes whose title fits loosely |
 
-Results come in that order. A pane keeps its number until it closes, so you can learn
-the numbers of the panes you use most.
+Results come in that order. With nothing typed, the panes you visit most are on top,
+so the key and then Return goes to the one you most likely want. A pane keeps its
+number until it closes, so you can learn the numbers of the panes you use most.
 
 **Status:** early software, tested with Rex 1.1.0-preview.2 on macOS. It builds on
 Linux, but nobody has run it there yet.
@@ -88,6 +89,10 @@ nothing installed.
   the layer opens over a session on this one.
 - The list opens from a cache and updates while you use it. A machine that does not
   answer is left out, and the line under the prompt names it.
+- Going to a pane with Return counts as a visit to it, and to the pane you came from. A
+  visit counts for half after three days, so panes you stop using sink. Moves you make
+  without the picker are not counted. The pane you are in is last in the list.
+- While you type, visits only decide the order of equal matches.
 - It searches the newest 512 KiB of each terminal's text.
 - `rex-scout list QUERY` prints the matches in a terminal. It also says why a machine
   is missing.
@@ -99,6 +104,10 @@ your account can read that directory. The text stays there after the picker clos
 it can hold secrets that were on a screen, from any of your machines. Delete the
 directory whenever you like. rex-scout sends nothing anywhere, apart from asking your
 own Rex servers.
+
+The visits are in `~/.local/state/rex-scout`, or under `$XDG_STATE_HOME` if you set it.
+That file has the IDs of panes and machines, a score and a time for each pane, and no
+terminal text. Delete it to start again.
 
 ## Work on it
 

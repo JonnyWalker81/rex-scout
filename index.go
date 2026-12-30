@@ -102,6 +102,8 @@ type Index struct {
 	// The host that reported each machine in this refresh. One machine can be
 	// listed under several labels.
 	seen map[string]string
+
+	rank map[string]float64 // by block, the higher of two equal matches first
 }
 
 func newIndex() *Index {
